@@ -8,7 +8,8 @@ from typing import List
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-REPO_ROOT = Path(__file__).resolve().parents[2]
+APP_PARENT = Path(__file__).resolve().parents[1]
+REPO_ROOT = APP_PARENT.parent if APP_PARENT.name == "backend" else APP_PARENT
 
 
 class Settings(BaseSettings):
@@ -35,10 +36,12 @@ class Settings(BaseSettings):
 
     @property
     def db_path(self) -> Path:
-        """Resolve SQLite database path consistently regardless of CWD."""
+        """Resolve SQLite database path consistently across repo-root and backend-root deploys."""
         raw = Path(self.quietsignal_db_path)
         if raw.is_absolute():
             return raw
+        if APP_PARENT.name != "backend" and raw.parts[:1] == ("backend",):
+            raw = Path(*raw.parts[1:])
         return (REPO_ROOT / raw).resolve()
 
     @property
