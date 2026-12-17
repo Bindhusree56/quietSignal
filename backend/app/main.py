@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+import os
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
+from pathlib import Path
+import sys
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
@@ -56,8 +59,19 @@ logging.basicConfig(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Initialize SQLite WAL schema on startup."""
+    """Initialize SQLite WAL schema and seed offline demo data if DB is empty."""
     database.init_db()
+    if os.environ.get("QUIETSIGNAL_AUTO_SEED", "1") == "1" and not database.list_cached_tickers():
+        try:
+            backend_dir = str(Path(__file__).resolve().parents[1])
+            if backend_dir not in sys.path:
+                sys.path.insert(0, backend_dir)
+            from scripts.seed_demo import seed_database
+
+            seed_database(force_mock=True)
+            logging.getLogger(__name__).info("Auto-seeded empty SQLite database with offline demo data.")
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Auto-seed skipped: %s", exc)
     yield
 
 
@@ -95,6 +109,12 @@ def _resolve_date_bounds(
         end_dt = date.fromisoformat(str(all_prices["trade_date"].iloc[-1])[:10])
     start_dt = end_dt - timedelta(days=days)
     return start_dt.isoformat(), end_dt.isoformat()
+
+
+@app.get("/", include_in_schema=False)
+def root() -> Dict[str, str]:
+    """Root health endpoint for cloud platform probes (e.g. Render)."""
+    return {"status": "ok", "service": "QuietSignal API", "health": "/api/health", "docs": "/docs"}
 
 
 @app.get("/api/health", response_model=HealthResponse)
