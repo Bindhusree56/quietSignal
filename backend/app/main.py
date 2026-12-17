@@ -12,6 +12,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.backtest.engine import BacktestConfig, run_backtest
 from app.config import get_settings
@@ -35,6 +37,7 @@ from app.schemas import (
 )
 
 APP_VERSION = "1.0.0"
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 CURATED_TICKERS: Dict[str, str] = {
     "AAPL": "Apple Inc.",
@@ -112,8 +115,11 @@ def _resolve_date_bounds(
 
 
 @app.get("/", include_in_schema=False)
-def root() -> Dict[str, str]:
-    """Root health endpoint for cloud platform probes (e.g. Render)."""
+def root() -> Any:
+    """Serve built React SPA when present, otherwise return API health JSON."""
+    index_file = FRONTEND_DIST / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
     return {"status": "ok", "service": "QuietSignal API", "health": "/api/health", "docs": "/docs"}
 
 
@@ -328,3 +334,22 @@ def get_articles(
     symbol = ticker.upper().strip()
     articles = database.list_articles(symbol, trade_date=trade_date, limit=limit)
     return ArticlesResponse(ticker=symbol, trade_date=trade_date, articles=articles)
+
+
+if (FRONTEND_DIST / "assets").is_dir():
+    app.mount(
+        "/assets",
+        StaticFiles(directory=str(FRONTEND_DIST / "assets")),
+        name="frontend-assets",
+    )
+
+
+@app.get("/{full_path:path}", include_in_schema=False)
+def spa_fallback(full_path: str) -> Any:
+    """Serve React SPA routes while preserving 404 for unknown /api paths."""
+    if full_path.startswith("api/") or full_path == "api":
+        raise HTTPException(status_code=404, detail="API endpoint not found.")
+    index_file = FRONTEND_DIST / "index.html"
+    if index_file.is_file():
+        return FileResponse(index_file)
+    raise HTTPException(status_code=404, detail="Not found.")
