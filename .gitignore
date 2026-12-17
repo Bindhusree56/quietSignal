@@ -1,0 +1,20 @@
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Node & Vite build artifacts
+node_modules/
+frontend/dist/
+.vite/
+
+# Local secrets & generated SQLite WAL database files
+.env
+backend/data/*.sqlite3
+backend/data/*.sqlite3-shm
+backend/data/*.sqlite3-wal
+
+# OS files
+.DS_Store
